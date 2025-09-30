@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recibo Detalhado de Donativos</title>
+    <!-- Carrega o Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuração de fonte personalizada -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Estilos para a área de assinatura (Canvas) */
+        .signature-pad {
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            background-color: white;
+            cursor: crosshair;
+            touch-action: none; /* Previne o scroll em dispositivos móveis ao assinar */
+            box-shadow: inset 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+        }
+        /* Estilos específicos para impressão (ocultar botões e background) */
+        @media print {
+            body {
+                background-color: white !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .printable-area {
+                box-shadow: none !important;
+                border: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+            }
+            /* Garantir que o recibo impresso tenha o mínimo de margem */
+            .printable-area .text-sm { font-size: 10pt; }
+            .printable-area .text-xs { font-size: 8pt; }
+        }
+    </style>
+</head>
+<body>
+    <div class="max-w-4xl mx-auto p-4 md:p-8">
+        <header class="text-center mb-8 no-print">
+            <h1 class="text-3xl font-bold text-gray-800">Gerador de Recibo de Contribuições</h1>
+            <p class="text-gray-500">Preencha os campos e assine para gerar seu recibo detalhado.</p>
+        </header>
+
+        <!-- Área Principal do Recibo (Para impressão) -->
+        <div id="receipt-container" class="printable-area bg-white p-6 md:p-10 rounded-xl shadow-2xl border border-gray-100">
+            
+            <h2 class="text-xl font-extrabold text-gray-800 text-center mb-4 pb-2 border-b">RECIBO</h2>
+            
+            <!-- Tipo e Data -->
+            <div class="flex flex-wrap justify-between items-start mb-4 text-sm">
+                <div class="w-full md:w-1/2 mb-2 md:mb-0">
+                    <p class="font-semibold text-gray-700 mb-1">Escolha o tipo:</p>
+                    <div id="type-options" class="flex flex-wrap gap-x-4">
+                        <label class="inline-flex items-center text-gray-600">
+                            <input type="radio" name="receiptType" value="Donativo" checked class="form-radio text-blue-600 rounded-full">
+                            <span class="ml-1">Donativo</span>
+                        </label>
+                        <label class="inline-flex items-center text-gray-600">
+                            <input type="radio" name="receiptType" value="Pagamento" class="form-radio text-blue-600 rounded-full">
+                            <span class="ml-1">Pagamento</span>
+                        </label>
+                        <label class="inline-flex items-center text-gray-600">
+                            <input type="radio" name="receiptType" value="Adiantamento" class="form-radio text-blue-600 rounded-full">
+                            <span class="ml-1">Adiantamento</span>
+                        </label>
+                        <label class="inline-flex items-center text-gray-600">
+                            <input type="radio" name="receiptType" value="Cofre" class="form-radio text-blue-600 rounded-full">
+                            <span class="ml-1">Depósito no cofre</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="w-full md:w-1/2 text-right">
+                    <p class="font-semibold text-gray-700">Data: <span id="outputDate">__/__/____</span></p>
+                    <input type="date" id="inputDate" class="text-xs mt-1 p-1 border rounded-md no-print" oninput="updateDateLocation()">
+                </div>
+            </div>
+
+            <!-- Dados da Congregação (Substitui Doador/Local) -->
+            <div class="space-y-4 mb-6 pt-4 border-t">
+                <div class="grid gap-6">
+                    <div>
+                        <label for="congregationName" class="block text-sm font-medium text-gray-700">Nome da Congregação</label>
+                        <input type="text" id="congregationName" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 p-2 border" placeholder="Nome completo da Congregação" required>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Tabela de Donativos -->
+            <div class="bg-gray-50 p-4 rounded-lg shadow-inner">
+                <h3 class="text-md font-bold text-gray-800 mb-3">Detalhes das Contribuições (R$)</h3>
+                <div id="donation-lines" class="space-y-2">
+                    <!-- Linha 1: Obra Mundial -->
+                    <div class="flex items-center space-x-3">
+                        <label class="w-2/3 text-sm text-gray-700">Donativos - Obra mundial</label>
+                        <input type="number" data-category="Obra mundial" class="donation-input w-1/3 p-1.5 border border-gray-300 rounded-md text-right text-sm" placeholder="0.00" value="0.00" step="0.01">
+                    </div>
+                    <!-- Linha 2: Despesas da Congregação Local -->
+                    <div class="flex items-center space-x-3">
+                        <label class="w-2/3 text-sm text-gray-700">Donativos - Despesas da congregação local</label>
+                        <input type="number" data-category="Congregação local" class="donation-input w-1/3 p-1.5 border border-gray-300 rounded-md text-right text-sm" placeholder="0.00" value="0.00" step="0.01">
+                    </div>
+                    <!-- Linha 3: Assembleia -->
+                    <div class="flex items-center space-x-3">
+                        <label class="w-2/3 text-sm text-gray-700">Assembleia</label>
+                        <input type="number" data-category="Assembleia" class="donation-input w-1/3 p-1.5 border border-gray-300 rounded-md text-right text-sm" placeholder="0.00" value="0.00" step="0.01">
+                    </div>
+                    <!-- Linha 4: Outros/Específico (pode ser "Arranjo" ou genérico) -->
+                    <div class="flex items-center space-x-3">
+                        <label class="w-2/3 text-sm text-gray-700">Outros (Especifique na descrição)</label>
+                        <input type="number" data-category="Outros" class="donation-input w-1/3 p-1.5 border border-gray-300 rounded-md text-right text-sm" placeholder="0.00" value="0.00" step="0.01">
+                    </div>
+                </div>
+
+                <div class="border-t mt-4 pt-4 flex justify-between items-center font-bold text-lg text-gray-800">
+                    <span>TOTAL:</span>
+                    <span id="outputTotal" class="text-blue-700">R$ 0,00</span>
+                </div>
+            </div>
+
+            <!-- REMOVIDO: Espaço para texto descritivo "Recebemos de..." -->
+
+            <!-- Assinaturas -->
+            <div class="grid md:grid-cols-2 gap-6 pt-6 border-t mt-6">
+                <!-- Assinatura Preenchido Por -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Preenchido Por (Assinatura e nome em letra de fôrma)</label>
+                    <canvas id="signaturePrepared" class="signature-pad w-full" height="100"></canvas>
+                    <div class="flex justify-center mt-2 no-print">
+                        <button onclick="clearCanvas('signaturePrepared')" class="text-xs text-red-500 hover:text-red-700 font-medium p-1 rounded-md transition duration-150">Limpar Assinatura</button>
+                    </div>
+                    <input type="text" id="preparedName" class="w-full text-center text-sm font-medium border-t mt-3 pt-2 text-gray-500 border-b-0 border-l-0 border-r-0 focus:ring-0" placeholder="Nome em letra de fôrma (Ex: NICOLAS PEREIRA)">
+                </div>
+
+                <!-- Assinatura Conferido Por -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Conferido Por (Assinatura e nome em letra de fôrma)</label>
+                    <canvas id="signatureChecked" class="signature-pad w-full" height="100"></canvas>
+                    <div class="flex justify-center mt-2 no-print">
+                        <button onclick="clearCanvas('signatureChecked')" class="text-xs text-red-500 hover:text-red-700 font-medium p-1 rounded-md transition duration-150">Limpar Assinatura</button>
+                    </div>
+                    <input type="text" id="checkedName" class="w-full text-center text-sm font-medium border-t mt-3 pt-2 text-gray-500 border-b-0 border-l-0 border-r-0 focus:ring-0" placeholder="Nome em letra de fôrma (Ex: ANA SILVA)">
+                </div>
+            </div>
+            
+            <p class="mt-4 text-xs text-center text-gray-500 border-t pt-2">S-24-T (Adaptado)</p>
+        </div>
+        <!-- Fim da Área do Recibo -->
+
+        <!-- Botão de Ação -->
+        <div class="mt-8 text-center no-print">
+            <button onclick="updateAndPrintReceipt()" 
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-xl shadow-lg transition duration-200 transform hover:scale-105">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-2" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v3a2 2 0 002 2h1v2a2 2 0 002 2h6a2 2 0 002-2v-2h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm2 5a1 1 0 000 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
+                </svg>
+                Gerar / Imprimir Recibo
+            </button>
+        </div>
+        
+    </div>
+
+    <!-- Firebase Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Variáveis globais MANDATÓRIAS do Canvas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app, db, auth, userId;
+
+        /**
+         * Inicializa o Firebase e autentica o usuário.
+         */
+        async function initFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.warn("Firebase config não encontrado. A funcionalidade de persistência (salvar dados) pode não funcionar.");
+                    return;
+                }
+                
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Autenticação com o token customizado fornecido ou anonimamente
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase e autenticação inicializados com sucesso. User ID:", userId);
+
+            } catch (error) {
+                console.error("Erro ao inicializar Firebase ou autenticar:", error);
+            }
+        }
+
+        window.addEventListener('load', initFirebase);
+    </script>
+
+    <!-- Script Principal do Formulário e Assinatura -->
+    <script>
+        // --- 1. Lógica do Canvas (Assinatura Digital) ---
+        
+        const canvasMap = new Map(); // Mapa para armazenar contextos e estados de desenho
+
+        /**
+         * Inicializa o canvas para desenho de assinatura.
+         * @param {string} canvasId - O ID do elemento canvas.
+         */
+        function initializeSignaturePad(canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+
+            // Ajusta o tamanho do canvas para o pai responsivo (necessário para alta resolução)
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            
+            const ctx = canvas.getContext('2d');
+            let isDrawing = false;
+            let lastX = 0;
+            let lastY = 0;
+            
+            // Configurações do pincel
+            ctx.strokeStyle = '#1f2937'; // Cinza escuro
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 3;
+
+            canvasMap.set(canvasId, { canvas, ctx, isDrawing: false });
+
+            // Funções de coordenadas (compatíveis com mouse e touch)
+            const getCoords = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            };
+
+            // Eventos de Início do Desenho
+            const startDrawing = (e) => {
+                e.preventDefault(); // Evita scroll em touch
+                isDrawing = true;
+                const { x, y } = getCoords(e);
+                [lastX, lastY] = [x, y];
+                // Começa um novo path
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+            };
+
+            // Eventos de Desenho
+            const draw = (e) => {
+                if (!isDrawing) return;
+                e.preventDefault(); 
+                
+                const { x, y } = getCoords(e);
+
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                
+                [lastX, lastY] = [x, y];
+            };
+
+            // Eventos de Fim do Desenho
+            const stopDrawing = () => {
+                isDrawing = false;
+            };
+
+            // Eventos do Mouse
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+            
+            // Eventos de Toque (Touch)
+            canvas.addEventListener('touchstart', startDrawing);
+            canvas.addEventListener('touchmove', draw);
+            canvas.addEventListener('touchend', stopDrawing);
+            canvas.addEventListener('touchcancel', stopDrawing);
+        }
+
+        /**
+         * Limpa o canvas de assinatura.
+         * @param {string} canvasId - O ID do elemento canvas.
+         */
+        window.clearCanvas = function(canvasId) {
+            const entry = canvasMap.get(canvasId);
+            if (entry) {
+                const { canvas, ctx } = entry;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                console.log(`Canvas ${canvasId} limpo.`);
+            }
+        };
+
+        // Inicializa os dois pads de assinatura após o carregamento da página
+        window.addEventListener('load', () => {
+            initializeSignaturePad('signaturePrepared');
+            initializeSignaturePad('signatureChecked');
+            
+            // Adiciona listeners para atualizar o texto do recibo em tempo real
+            const congregationNameElement = document.getElementById('congregationName');
+            if (congregationNameElement) {
+                congregationNameElement.addEventListener('input', updateReceiptFields);
+            }
+            
+            // Adiciona listeners aos campos de valor para recalcular o total
+            document.querySelectorAll('.donation-input').forEach(input => {
+                input.addEventListener('input', updateReceiptFields);
+            });
+            
+            document.querySelectorAll('input[name="receiptType"]').forEach(radio => {
+                radio.addEventListener('change', updateReceiptFields);
+            });
+
+            // Chamadas iniciais
+            updateDateLocation();
+            updateReceiptFields(); 
+        });
+
+        // --- 2. Lógica de Preenchimento e Impressão ---
+
+        /**
+         * Atualiza a data no recibo.
+         */
+        window.updateDateLocation = function() {
+            const dateElement = document.getElementById('outputDate');
+            const dateInput = document.getElementById('inputDate');
+
+            let dateString;
+            if (dateInput.value) {
+                const [year, month, day] = dateInput.value.split('-');
+                dateString = `${day}/${month}/${year}`;
+            } else {
+                const now = new Date();
+                const day = String(now.getDate()).padStart(2, '0');
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const year = now.getFullYear();
+                dateString = `${day}/${month}/${year}`;
+            }
+
+            dateElement.textContent = dateString;
+        }
+
+        /**
+         * Atualiza o campo de Total calculado no recibo.
+         */
+        function updateReceiptFields() {
+            // Apenas o Nome da Congregação está presente agora, mas não é exibido no corpo do recibo, 
+            // então não precisa de lógica de atualização de texto aqui.
+            
+            let totalValue = 0;
+
+            // 1. Calcular o total
+            document.querySelectorAll('.donation-input').forEach(input => {
+                let value = parseFloat(input.value) || 0;
+                totalValue += value;
+            });
+
+            // 2. Formatação
+            const formattedTotal = totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            
+            // 3. Atualizar a saída do TOTAL
+            document.getElementById('outputTotal').textContent = formattedTotal;
+
+            // A parte de "Recebemos de..." e os detalhes da doação foram removidos.
+        }
+
+        /**
+         * Atualiza os dados e dispara a impressão do recibo.
+         */
+        window.updateAndPrintReceipt = function() {
+            updateReceiptFields();
+            updateDateLocation();
+            window.print();
+        }
+
+    </script>
+</body>
+</html>
